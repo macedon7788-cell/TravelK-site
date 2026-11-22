@@ -7,15 +7,18 @@
  "cat": "zoo",
  "price_label": "взрослый",
  "photos": [
-  "img/p071-1.webp",
+  "img/u/diskaveri-tur-8-v-1-mwrbbj0re6q.webp",
   "img/p071-2.webp",
-  "img/p071-3.webp",
-  "img/p071-4.webp",
   "img/p071-5.webp",
-  "img/p071-6.webp"
+  "img/u/diskaveri-tur-8-v-1-mwrbbiwh4lu.webp",
+  "img/u/diskaveri-tur-8-v-1-mwrbbiyvw4w.webp",
+  "img/u/diskaveri-tur-8-v-1-mwrbbj3f7wj.webp",
+  "img/u/diskaveri-tur-8-v-1-mwrbbj65yxm.webp",
+  "img/u/diskaveri-tur-8-v-1-mwrbcmuriqz.webp",
+  "img/u/diskaveri-tur-8-v-1-mwrbcmz6rqh.webp"
  ],
  "days": "Ежедневно",
- "time": "Уточняется",
+ "time": "8:00-18:00",
  "age": "2-11 лет",
  "format": "Один день",
  "body": [
@@ -45,12 +48,12 @@
   {
    "k": "a",
    "l": "Взрослый",
-   "v": 1199
+   "v": 1500
   },
   {
    "k": "c",
    "l": "Ребёнок",
-   "v": 999
+   "v": 1200
   }
  ],
  "related": [
