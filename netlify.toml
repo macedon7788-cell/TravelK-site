@@ -1,0 +1,11 @@
+# Private closed candidate, no production changes.
+[build]
+  command = "python3 integration/build-preview.py"
+  publish = "_preview"
+  edge_functions = "netlify/edge-functions"
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
+    X-Robots-Tag = "noindex, nofollow"
