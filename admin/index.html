@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru">
-<head>
+<head><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Админка Travel&K</title>
@@ -88,19 +88,8 @@ td,th{border-bottom:1px solid var(--line);padding:7px 6px;text-align:left;vertic
 
 <script>
 'use strict';
-/* ====================================================================
-   Конфиг. Пароль админа расшифровывает токен GitHub, лежащий в admin/vault.json.
-   ==================================================================== */
-var CFG = {repo: 'rutigenbart-sys/TravelK-site', branch: 'main', api: 'https://api.github.com', site: 'https://travelk.shop/'};
-(function () {   // переопределение только для локальных тестов
-  if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
-    var q = new URLSearchParams(location.search);
-    if (q.get('api')) CFG.api = q.get('api');
-    if (q.get('branch')) CFG.branch = q.get('branch');
-    if (q.get('repo')) CFG.repo = q.get('repo');
-    CFG.site = location.origin + '/';
-  }
-})();
+/* Вход владельца; токен хранится только в памяти текущей страницы. */
+var CFG = {repo: 'macedon7788-cell/TravelK-site', branch: 'travelk-integration-preview', api: 'https://api.github.com', site: 'https://travelk.shop/'};
 
 var $ = function (s, r) { return (r || document).querySelector(s); };
 function h(tag, attrs) {
@@ -129,29 +118,6 @@ function toast(msg, bad) {
 }
 
 /* ====================================================================
-   Шифрование токена паролем (PBKDF2 + AES-GCM)
-   ==================================================================== */
-var enc = new TextEncoder(), dec = new TextDecoder();
-function b64(buf) { var s = '', a = new Uint8Array(buf); for (var i = 0; i < a.length; i += 8192) s += String.fromCharCode.apply(null, a.subarray(i, i + 8192)); return btoa(s); }
-function unb64(s) { var b = atob(s), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
-function deriveKey(pass, salt, iter) {
-  return crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveKey']).then(function (k) {
-    return crypto.subtle.deriveKey({name: 'PBKDF2', salt: salt, iterations: iter, hash: 'SHA-256'}, k, {name: 'AES-GCM', length: 256}, false, ['encrypt', 'decrypt']);
-  });
-}
-function sealToken(token, pass) {
-  var salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), iter = 300000;
-  return deriveKey(pass, salt, iter).then(function (key) {
-    return crypto.subtle.encrypt({name: 'AES-GCM', iv: iv}, key, enc.encode(token));
-  }).then(function (ct) { return {v: 1, iter: iter, salt: b64(salt), iv: b64(iv), ct: b64(ct)}; });
-}
-function openToken(v, pass) {
-  return deriveKey(pass, unb64(v.salt), v.iter).then(function (key) {
-    return crypto.subtle.decrypt({name: 'AES-GCM', iv: unb64(v.iv)}, key, unb64(v.ct));
-  }).then(function (pt) { return dec.decode(pt); });
-}
-
-/* ====================================================================
    GitHub API
    ==================================================================== */
 var TOKEN = '';
@@ -160,7 +126,7 @@ function gh(path, opt) {
   var headers = {'Authorization': 'Bearer ' + TOKEN, 'Accept': opt.accept || 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'};
   if (opt.body) headers['Content-Type'] = 'application/json';
   return fetch(CFG.api + '/repos/' + CFG.repo + path, {method: opt.method || 'GET', headers: headers, body: opt.body ? JSON.stringify(opt.body) : undefined, cache: 'no-store'}).then(function (r) {
-    if (!r.ok) return r.text().then(function (t) { var e = new Error('GitHub ' + r.status + ': ' + t.slice(0, 200)); e.status = r.status; throw e; });
+    if (!r.ok) return r.text().then(function (t) { var e = new Error('GitHub ' + r.status); e.status = r.status; throw e; });
     return opt.raw ? r.text() : r.json();
   });
 }
@@ -204,12 +170,12 @@ function touch(path) { S.dirty[path] = true; refreshSave(); }
 function drop(path) { S.dirty[path] = null; delete S.files[path]; refreshSave(); }
 function dirtyCount() { return Object.keys(S.dirty).length + Object.keys(S.images).length; }
 function refreshSave() {
-  var n = Object.keys(S.dirty).length;
+  var n = dirtyCount();
   var b = $('#btn-save');
   b.disabled = !n; b.textContent = n ? 'Сохранить (' + n + ')' : 'Сохранить';
   $('#st').textContent = n ? 'Есть несохранённые изменения' : '';
 }
-window.addEventListener('beforeunload', function (e) { if (Object.keys(S.dirty).length) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', function (e) { if (dirtyCount()) { e.preventDefault(); e.returnValue = ''; } });
 
 function clean(k, v) { return k === '__open' ? undefined : v; }
 function jsonOut(o) { return JSON.stringify(o, clean, 1) + '\n'; }
@@ -218,8 +184,11 @@ function commit(message, entries) {
   // entries: [{path, content|blobSha|delete}]  — атомарный коммит через Git Data API
   return gh('/git/ref/heads/' + CFG.branch).then(function (ref) {
     var head = ref.object.sha;
+    if (S.head !== head) throw new Error('Данные изменились с момента загрузки. Перезагрузите страницу и проверьте правки.');
     return gh('/git/commits/' + head).then(function (c) {
       var tree = entries.map(function (en) {
+        if (!(en.path === 'data' && en.treeSha) && !/^data\/.+\.json$/.test(en.path) && !/^img\/[a-zA-Z0-9_./-]+$/.test(en.path)) throw new Error('Недопустимый путь');
+        if (en.path.includes('..')) throw new Error('Недопустимый путь');
         if (en.del) return {path: en.path, mode: '100644', type: 'blob', sha: null};
         if (en.treeSha) return {path: en.path, mode: '040000', type: 'tree', sha: en.treeSha};
         if (en.blobSha) return {path: en.path, mode: '100644', type: 'blob', sha: en.blobSha};
@@ -254,7 +223,7 @@ function save() {
   }).then(function (sha) {
     S.head = sha; S.dirty = {}; S.images = {};
     refreshSave();
-    toast('Сохранено. Сайт обновится через 1–2 минуты.');
+    toast('Изменения сохранены в GitHub.');
     watchBuild(sha);
     return sha;
   }).catch(function (e) {
@@ -262,22 +231,9 @@ function save() {
   });
 }
 
-/* статус публикации (нужно право Actions: read; если его нет — молча пропускаем) */
+/* Не объявляем сборку Netlify успешной по статусу GitHub Pages. */
 function watchBuild(sha) {
-  var tries = 0, st = $('#st');
-  st.textContent = '⏳ Публикуется на сайт…';
-  function tick() {
-    if (++tries > 40) { st.textContent = ''; return; }
-    gh('/actions/runs?head_sha=' + sha + '&per_page=5').then(function (r) {
-      var run = (r.workflow_runs || [])[0];
-      if (!run) return setTimeout(tick, 4000);
-      if (run.status === 'completed') {
-        if (run.conclusion === 'success') { st.textContent = '✅ Опубликовано на сайте'; setTimeout(function () { if (!Object.keys(S.dirty).length) st.textContent = ''; }, 12000); }
-        else { st.textContent = '❌ Ошибка публикации — сайт не обновился, проверьте последнюю правку'; toast('Ошибка сборки сайта. Откройте «История» и откатите последнюю правку.', true); }
-      } else setTimeout(tick, 4000);
-    }).catch(function () { st.textContent = 'Сайт обновится через 1–2 минуты'; });
-  }
-  setTimeout(tick, 3000);
+  $('#st').textContent = CFG.branch === 'main' ? 'Сохранено в GitHub; проверьте публикацию в Netlify.' : 'Сохранено только в тестовой ветке.';
 }
 
 /* ====================================================================
@@ -834,13 +790,14 @@ function restore(c) {
     if (!dt) throw new Error('В этой точке нет данных');
     return commit('Админка: откат данных к «' + c.commit.message.split('\n')[0].slice(0, 60) + '»', [{path: 'data', treeSha: dt.sha}]);
   }).then(function (sha) {
-    S.head = sha; toast('Готово, данные возвращены. Сайт обновится через 1–2 минуты.'); watchBuild(sha);
+    S.head = sha; toast('Данные возвращены в GitHub.'); watchBuild(sha);
     return loadAll().then(function () { render(); });
   }).catch(function (e) { toast('Не удалось вернуть: ' + e.message, true); });
 }
 function viewLeads(pane) {
-  pane.appendChild(h('h2', null, 'Журнал заявок'));
-  pane.appendChild(h('div', {class: 'hint', style: 'line-height:1.6'}, 'Журнал заявок — отдельный этап. Для него нужен небольшой серверный приём заявок (сайт сейчас статический и сам ничего не принимает и не хранит). Что будет в журнале: контакты клиента, услуга, дата, тариф, сумма, статус. Статусы: «Черновик» — клиент только открыл WhatsApp/Telegram с готовым текстом; «Получена» — заявка действительно отправлена через форму. Запуск и стоимость обсуждаются отдельной строкой сметы.'));
+  pane.appendChild(h('h2', null, 'Входящие заявки'));
+  pane.appendChild(h('p', {class:'hint'}, 'Заявки, корзины, организаторы и комиссии учитываются в отдельной CRM. Здесь редактируется только сайт.'));
+  pane.appendChild(h('a', {href:'/crm/',target:'_blank',rel:'noopener noreferrer'}, 'Открыть CRM'));
 }
 
 /* ====================================================================
@@ -867,71 +824,34 @@ function startApp() {
     if (e.status === 401 || e.status === 403) logout();
   });
 }
-function logout() { try { sessionStorage.removeItem('tk_t'); } catch (e) {} TOKEN = ''; location.reload(); }
-
-function showLogin(mode, vault) {
-  var box = $('#loginbox'); box.innerHTML = ''; $('#login').classList.remove('hide');
-  var err = h('div', {class: 'err'});
-  function fail(m) { err.textContent = m; }
-  if (mode === 'login') {
-    var pw = h('input', {type: 'password', placeholder: 'Пароль администратора', autocomplete: 'current-password', autofocus: true});
-    var go = function () {
-      fail(''); var b = $('#go'); b.disabled = true; b.textContent = 'Проверяю…';
-      openToken(vault, pw.value).then(function (tok) {
-        TOKEN = tok; try { sessionStorage.setItem('tk_t', tok); } catch (e) {}
-        startApp();
-      }).catch(function () { b.disabled = false; b.textContent = 'Войти'; fail('Неверный пароль'); });
-    };
-    pw.addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
-    box.appendChild(h('h1', null, 'Вход в админку Travel&K'));
-    box.appendChild(pw); box.appendChild(err);
-    box.appendChild(h('button', {class: 'btn', id: 'go', style: 'width:100%;margin-top:8px', onclick: go}, 'Войти'));
-    setTimeout(function () { pw.focus(); }, 50);
-  } else {
-    var tk = h('input', {type: 'password', placeholder: 'github_pat_… (токен GitHub)', autocomplete: 'off'});
-    var p1 = h('input', {type: 'password', placeholder: 'Придумайте пароль (не короче 10 символов)', autocomplete: 'new-password'});
-    var p2 = h('input', {type: 'password', placeholder: 'Повторите пароль', autocomplete: 'new-password'});
-    box.appendChild(h('h1', null, 'Первая настройка'));
-    box.appendChild(h('p', {class: 'hint'}, 'Один раз вставьте токен доступа GitHub (инструкция у разработчика) и придумайте пароль админки. Токен будет храниться только в зашифрованном виде, дальше вход — по одному паролю.'));
-    box.appendChild(h('label', null, 'Токен GitHub', tk)); box.appendChild(h('label', null, 'Пароль', p1)); box.appendChild(h('label', null, 'Пароль ещё раз', p2)); box.appendChild(err);
-    box.appendChild(h('button', {class: 'btn', id: 'go', style: 'width:100%', onclick: function () {
-      fail('');
-      if (!tk.value.trim()) return fail('Вставьте токен');
-      if (p1.value.length < 10) return fail('Пароль слишком короткий — минимум 10 символов');
-      if (p1.value !== p2.value) return fail('Пароли не совпадают');
-      var b = $('#go'); b.disabled = true; b.textContent = 'Настраиваю…';
-      TOKEN = tk.value.trim();
-      gh('').then(function (r) {
-        if (!r.permissions || !r.permissions.push) throw new Error('У токена нет права записи в репозиторий (Contents: Read and write)');
-        return sealToken(TOKEN, p1.value);
-      }).then(function (v) {
-        lsSet('tk_vault', JSON.stringify(v));
-        return commit('Админка: настройка входа', [{path: 'admin/vault.json', content: JSON.stringify(v)}]);
-      }).then(function () {
-        try { sessionStorage.setItem('tk_t', TOKEN); } catch (e) {}
-        startApp();
-      }).catch(function (e) { TOKEN = ''; b.disabled = false; b.textContent = 'Сохранить и войти'; fail(e.message); });
-    }}, 'Сохранить и войти'));
+function logout() { TOKEN = ''; location.reload(); }
+function showLogin() {
+  var box=$('#loginbox'); box.replaceChildren(); $('#login').classList.remove('hide');
+  var input=h('input',{type:'password',placeholder:'Токен GitHub владельца (fine-grained)',autocomplete:'off',autofocus:true});
+  var err=h('div',{class:'err'});
+  var submit=h('button',{class:'btn',id:'go',style:'width:100%;margin-top:8px',onclick:go},'Войти');
+  async function go() {
+    if(submit.disabled)return;
+    err.textContent=''; if(!/^github_pat_[A-Za-z0-9_]+$/.test(input.value.trim())){err.textContent='Вставьте fine-grained токен владельца.';return;}
+    TOKEN=input.value.trim();input.value='';submit.disabled=true;
+    try {
+      var r=await gh('');
+      if(r.full_name.toLowerCase()!==CFG.repo.toLowerCase()||!r.permissions?.push)throw Error();
+      await gh('/git/ref/heads/'+CFG.branch);
+      startApp();
+    } catch(_) {
+      TOKEN='';submit.disabled=false;err.textContent='Нет доступа к нужному репозиторию или ветке. Проверьте токен.';
+    }
   }
-}
-
-function fetchVault() {
-  var local = lsGet('tk_vault'); var tries = [];
-  tries.push(fetch('vault.json?v=' + Date.now(), {cache: 'no-store'}).then(function (r) { if (!r.ok) throw 0; return r.json(); }));
-  return tries[0].catch(function () {
-    return fetch('https://raw.githubusercontent.com/' + CFG.repo + '/' + CFG.branch + '/admin/vault.json', {cache: 'no-store'}).then(function (r) { if (!r.ok) throw 0; return r.json(); });
-  }).catch(function () { return local ? JSON.parse(local) : null; });
+  input.addEventListener('keydown',function(e){if(e.key==='Enter')go()});
+  box.append(h('h1',null,'Вход в админку Travel&K'),h('p',{class:'hint'},'Владелец: создайте отдельный fine-grained токен только для TravelK-site, Contents: Read and write. Токен не сохраняется и не отправляется в чат.'),h('p',{class:'hint'},CFG.branch==='main'?'Рабочая ветка.':'Тестовая ветка: действующий сайт не изменится.'),input,err,submit);
 }
 
 $('#btn-save').addEventListener('click', function () { save().catch(function () {}); });
 $('#btn-out').addEventListener('click', logout);
 $('#btn-site').addEventListener('click', function () { window.open(CFG.site, '_blank'); });
 
-(function boot() {
-  var tok = null; try { tok = sessionStorage.getItem('tk_t'); } catch (e) {}
-  if (tok) { TOKEN = tok; return startApp(); }
-  fetchVault().then(function (v) { showLogin(v ? 'login' : 'setup', v); });
-})();
+showLogin();
 </script>
 </body>
 </html>
