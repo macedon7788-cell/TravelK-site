@@ -28,13 +28,12 @@
  function kind(f){if(f.closest("#modal"))return "modal";if(f.closest("aside.book"))return "tour";return {"/":"home","/kontakty":"contact","/transfer":"transfer","/vizy":"visa"}[page().replace(/\/$/,"")||"/"]||"modal";}
  function notice(f,message){let n=f.querySelector("[data-intake-status]");if(!n){n=document.createElement("p");n.dataset.intakeStatus="";n.setAttribute("role","status");n.setAttribute("aria-live","polite");f.append(n)}n.textContent=message;return n;}
  function link(channel,receipt,label){
-  const msg=encodeURIComponent("Здравствуйте! Заявка "+receipt+" — "+label+".");
-  return channel==="wa"?"https://wa.me/66962371471?text="+msg:"https://t.me/NikSergF?text="+msg;
+  return window.TK_MESSENGER_LINK?.(channel,"Здравствуйте! Заявка "+receipt+" — "+label+".")||null;
  }
  function showLinks(f,data){
   const n=notice(f,"Заявка сохранена. Номер: "+data.receipt+". "+data.service_label+". Это ещё не подтверждение брони.");
   for(const [channel,title] of [["wa","Открыть WhatsApp"],["tg","Открыть Telegram"]]){
-   const a=document.createElement("a");a.href=link(channel,data.receipt,data.service_label);a.textContent=title;a.className="btn";a.rel="noopener noreferrer";a.referrerPolicy="no-referrer";n.append(" ",a);
+   const a=document.createElement("a");const href=link(channel,data.receipt,data.service_label);if(!href)continue;a.href=href;a.textContent=title;a.className="btn";a.rel="noopener noreferrer";a.referrerPolicy="no-referrer";n.append(" ",a);
   }
  }
  async function send(f,event){
@@ -42,6 +41,7 @@
   const check=f.elements.namedItem("intake_consent"),buttons=Array.from(f.querySelectorAll('button[type="submit"]'));
   if(!check||!check.checked||!f.reportValidity())return notice(f,"Проверьте данные и согласие.");
   const channel=event.submitter?.value==="wa"?"wa":"tg";
+  if(!window.TK_MESSENGER_LINK?.(channel,""))return notice(f,"Контакт менеджера не настроен.");
   if(!window.confirm("Travel&K консультирует по экскурсиям. Экскурсию проводит тайский организатор, оплату получает он. Данные для бронирования передаются организатору. Отправка заявки не подтверждает бронирование. Продолжить?"))return;
   let s=pending.get(f);if(!s){s={};pending.set(f,s)}
   if(s.pending)return;

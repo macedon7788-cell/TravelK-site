@@ -51,13 +51,14 @@ function render(){
  async function submit(channel){
   if(!check.checked){noticeStatus.textContent='Подтвердите сохранение заявки.';return}if(pending)return;
   if(!allowedOrigin){noticeStatus.textContent='Приём заявок закрыт до запуска.';return;}
+  const messenger=window.TK_MESSENGER_LINK;if(!messenger?.(channel,'')){noticeStatus.textContent='Контакт менеджера не настроен.';return;}
   const req=cart.request('release-cart-v1');const body=req.body;
   pending=true;wa.disabled=tg.disabled=confirmSend.disabled=cancelNotice.disabled=true;noticeStatus.textContent='Сохраняем корзину…';
   try{
    const res=await fetch('/v1/cart',{method:'POST',headers:{'content-type':'application/json','idempotency-key':req.idem},body:JSON.stringify(body),credentials:'same-origin',referrerPolicy:'no-referrer'});
    const x=await res.json();if(!res.ok||x.ok!==true)throw Error();
    const msg=cart.confirmed(x.receipt,x.items);activeReceipt=x.receipt;restoreCart();status.textContent=(stage?'ТЕСТ · '+(body.ref?'Код гида: '+body.ref+'\n':'Без кода гида\n'):'')+msg;
-   if(!stage){location.assign((channel==='wa'?'https://wa.me/66962371471?text=':'https://t.me/NikSergF?text=')+encodeURIComponent(msg));}
+   if(!stage){const href=messenger(channel,msg);const a=el('a',channel==='wa'?'Открыть WhatsApp':'Открыть Telegram','btn');a.href=href;a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';status.append(document.createElement('br'),a);location.assign(href);}
   }catch(_){noticeStatus.textContent='Сохранение не подтверждено. Повторите без изменений.'}
   finally{pending=false;wa.disabled=tg.disabled=confirmSend.disabled=cancelNotice.disabled=false}
  }
