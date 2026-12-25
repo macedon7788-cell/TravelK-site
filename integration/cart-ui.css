@@ -23,3 +23,5 @@
 .tk-card-add{width:100%;margin:0}
 
 .tk-cart-notice{margin:14px 0;padding:14px;border:1px solid #45536b;border-radius:12px;background:#0c1828;line-height:1.5}.tk-cart-notice p{margin:0 0 12px}.tk-cart-notice p:last-child{margin:0}.tk-cart-dialog #tkCartNotice{font-size:1.35rem;margin:0;outline:none}
+
+.tk-cart-message{display:block;width:100%;min-height:6em;margin:8px 0;padding:9px;border:1px solid #4c6079;border-radius:8px;color:inherit;background:#07121e;resize:vertical}.tk-cart-status .btn{display:block;margin:7px 0;text-align:center}

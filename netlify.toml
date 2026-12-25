@@ -9,3 +9,11 @@
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "no-referrer"
     X-Robots-Tag = "noindex, nofollow"
+
+# Use apex as the canonical custom domain after the owner-approved DNS cutover.
+# No redirect is applied to netlify.app. The query string is forwarded by Netlify.
+[[redirects]]
+  from = "https://www.travelk.shop/*"
+  to = "https://travelk.shop/:splat"
+  status = 302
+  force = true

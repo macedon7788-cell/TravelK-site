@@ -21,7 +21,18 @@ export function createCart(storage,catalog,now=()=>Date.now(),random=()=>crypto.
  function remove(page){c.items=c.items.filter(x=>x.page!==page);save();}
  function entries(){return c.items.map(x=>({...x,service_label:catalog[x.page]}))}
  let last=safeGet('travelkCartLastV1');
- function request(policy){const body={client_token:token.key,ref:origin.ref,manual:'',source:'direct',utm:{},consent:true,policy,items:c.items.map(x=>({...x}))};const raw=JSON.stringify(body);if(last?.raw!==raw)last={raw,idem:random()};put('travelkCartLastV1',last);return {body,idem:last.idem}}
+ const media={cpc:'advertising',ppc:'advertising',paid:'advertising',paid_social:'advertising',cpm:'advertising',social:'social',organic_social:'social',affiliate:'partner',referral:'partner',partner:'partner',organic:'organic'};
+ function requestBody(policy,medium=''){return {client_token:token.key,ref:origin.ref,manual:'',source:Object.hasOwn(media,medium)?media[medium]:'direct',utm:Object.hasOwn(media,medium)?{utm_medium:medium}:{},consent:true,policy,items:c.items.map(x=>({...x}))}}
+ function sameCart(a,b){if(!a||!b)return false;const {source:sa,utm:ua,...ra}=a,{source:sb,utm:ub,...rb}=b;return JSON.stringify(ra)===JSON.stringify(rb)}
+ function previous(){try{return last?.raw?JSON.parse(last.raw):null}catch(_){return null}}
+ function request(policy,medium=''){let body=requestBody(policy,medium);const old=previous();
+  if(last?.expires>now()&&sameCart(old,body)){body=old}
+  else if(!last?.expires&&sameCart(old,body)){body=old;last.expires=now()+30*day}
+  else last={raw:JSON.stringify(body),idem:random(),expires:now()+30*day};
+  put('travelkCartLastV1',last);return {body,idem:last.idem}
+ }
+ function saved(policy){const old=previous();if(!last?.receipt||last.expires<=now()||!sameCart(old,requestBody(policy)))return null;try{return {receipt:last.receipt,message:confirmed(last.receipt,last.items)}}catch(_){return null}}
+ function remember(req,receipt,items){const message=confirmed(receipt,items);if(last?.idem!==req.idem||!sameCart(previous(),req.body))throw Error('request mismatch');last.receipt=receipt;last.items=items.map(x=>({service_label:x.service_label,date:x.date,adults:x.adults,kids:x.kids}));put('travelkCartLastV1',last);return message}
  function confirmed(receipt,items){if(!/^TK-[A-F0-9]{12}$/.test(receipt)||!Array.isArray(items)||items.length!==c.items.length||items.some((x,i)=>x.service_label!==catalog[c.items[i].page]||Number(x.adults)!==c.items[i].adults||Number(x.kids)!==c.items[i].kids||(x.date||'')!==c.items[i].date))throw Error('cart mismatch');return 'Здравствуйте! Заявка '+receipt+'\n'+items.map((x,i)=>(i+1)+'. '+x.service_label+(x.date?' — '+x.date:'')+'; взрослых: '+x.adults+', детей: '+x.kids).join('\n')}
- return {add,remove,clear,entries,captureRef,request,confirmed};
+ return {add,remove,clear,entries,captureRef,request,confirmed,remember,saved};
 }

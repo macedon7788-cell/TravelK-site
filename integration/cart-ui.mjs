@@ -1,11 +1,12 @@
 import {createCart} from './cart-model.mjs';
 import catalog from './cart-catalog.mjs';
 const stage=false;
-const allowedOrigin=['https://travelk.shop','https://www.travelk.shop'].includes(location.origin);
+const allowedOrigin=location.origin==='https://travelk.shop';
 const path=location.pathname.replace(/\/index\.html$/,'/');
 const realCatalog=Object.fromEntries(Object.entries(catalog).filter(([k])=>k.startsWith('/ekskursii/')&&k!=='/ekskursii/kvay/'));
 const cart=createCart(localStorage,realCatalog);
-cart.captureRef(new URLSearchParams(location.search).get('ref'));
+const params=new URLSearchParams(location.search);cart.captureRef(params.get('ref'));
+let medium='';try{const known=['cpc','ppc','paid','paid_social','cpm','social','organic_social','affiliate','referral','partner','organic'];const first=sessionStorage.getItem('travelk_medium')||'';const incoming=params.get('utm_medium')||'';medium=known.includes(first)?first:known.includes(incoming)?incoming:'';if(medium)sessionStorage.setItem('travelk_medium',medium)}catch(_){}
 const el=(tag,text,cls)=>{let x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x;};
 const header=document.querySelector('.hdr .wrap.in');
 const openBtn=el('button','Корзина','tk-cart-open');openBtn.type='button';openBtn.setAttribute('aria-label','Моя корзина экскурсий');
@@ -47,18 +48,25 @@ function render(){
  if(stage)dialog.append(el('p','Закрытая копия. Тестовая заявка с фиктивным клиентским кодом; мессенджеры не открываются.','tk-cart-warning'));
  const actions=el('div',undefined,'tk-cart-actions'),wa=el('button','Связаться в WhatsApp','btn'),tg=el('button','Связаться в Telegram','btn ghost'),status=el('p','','tk-cart-status');
  status.setAttribute('role','status');actions.append(wa,tg);dialog.append(actions,status);
+ function showSaved(receipt,msg){
+  activeReceipt=receipt;status.replaceChildren(el('p','Заявка сохранена. Чтобы мы могли ответить, нажмите «Отправить» в WhatsApp или Telegram.'),el('p',msg));
+  const fallback=el('textarea',undefined,'tk-cart-message');fallback.value=msg;fallback.readOnly=true;fallback.setAttribute('aria-label','Текст заявки для копирования');status.append(fallback);
+  const copy=el('button','Скопировать заявку','btn ghost');copy.type='button';copy.onclick=async()=>{try{await navigator.clipboard.writeText(msg);copy.textContent='Скопировано'}catch(_){fallback.focus();fallback.select();copy.textContent='Текст выделен, скопируйте его'}};status.append(copy);
+  for(const [c,label] of [['wa','Открыть WhatsApp'],['tg','Открыть Telegram']]){const href=window.TK_MESSENGER_LINK?.(c,msg);if(href){const a=el('a',label,'btn');a.href=href;a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';status.append(a)}}
+ }
+ const prior=allowedOrigin?cart.saved('release-cart-v1'):null;if(prior)showSaved(prior.receipt,prior.message);
  let pending=false;
  async function submit(channel){
   if(!check.checked){noticeStatus.textContent='Подтвердите сохранение заявки.';return}if(pending)return;
   if(!allowedOrigin){noticeStatus.textContent='Приём заявок закрыт до запуска.';return;}
   const messenger=window.TK_MESSENGER_LINK;if(!messenger?.(channel,'')){noticeStatus.textContent='Контакт менеджера не настроен.';return;}
-  const req=cart.request('release-cart-v1');const body=req.body;
+  const previouslySaved=cart.saved('release-cart-v1');if(previouslySaved){restoreCart();showSaved(previouslySaved.receipt,previouslySaved.message);location.assign(messenger(channel,previouslySaved.message));return;}
+  const req=cart.request('release-cart-v1',medium);const body=req.body;
   pending=true;wa.disabled=tg.disabled=confirmSend.disabled=cancelNotice.disabled=true;noticeStatus.textContent='Сохраняем корзину…';
   try{
    const res=await fetch('/v1/cart',{method:'POST',headers:{'content-type':'application/json','idempotency-key':req.idem},body:JSON.stringify(body),credentials:'same-origin',referrerPolicy:'no-referrer'});
    const x=await res.json();if(!res.ok||x.ok!==true)throw Error();
-   const msg=cart.confirmed(x.receipt,x.items);activeReceipt=x.receipt;restoreCart();status.textContent=(stage?'ТЕСТ · '+(body.ref?'Код гида: '+body.ref+'\n':'Без кода гида\n'):'')+msg;
-   if(!stage){const href=messenger(channel,msg);const a=el('a',channel==='wa'?'Открыть WhatsApp':'Открыть Telegram','btn');a.href=href;a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';status.append(document.createElement('br'),a);location.assign(href);}
+   const msg=cart.remember(req,x.receipt,x.items);restoreCart();showSaved(x.receipt,msg);location.assign(messenger(channel,msg));
   }catch(_){noticeStatus.textContent='Сохранение не подтверждено. Повторите без изменений.'}
   finally{pending=false;wa.disabled=tg.disabled=confirmSend.disabled=cancelNotice.disabled=false}
  }
